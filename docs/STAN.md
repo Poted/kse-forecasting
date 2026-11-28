@@ -4,8 +4,17 @@ Raporty z wykonania zadań. Najnowszy wpis na górze.
 
 ## Decyzje potrzebne
 - I6 (symulacja magazynu energii — opcja z planu): realizować czy pominąć?
+- **Poprawka P2 — bias LightGBM od 18.11** (`docs/etapy/P2-poprawka-bias-listopad.md`): czy zmienić cechy modelu P2? Propozycja: (1) odchylenie temperatury doby T od średniej z dób T−8…T−2, (2) pomijanie świąt w `net_mean7`, `net_lag7`, `net_lag14`; walidacja `kse-p2 backtest` (całość i 15.11–31.12 każdego roku), potem tag `p2-v1.1` po akceptacji. Zmienia wyniki w `docs/P2/04_wyniki.md`.
 
 ---
+
+## 2026-11-28 · Poprawka P2: zaniżanie prognozy LightGBM od 18.11 — diagnoza
+- **Objaw:** bias LightGBM −46…−861 MW w każdej dobie 18–27.11 (średnio −522 MW; walidacja 16.08–14.11: +88 MW).
+- **Przyczyna główna:** sezonowy wzrost zapotrzebowania (dni robocze: +1,9 GW tydzień do tygodnia w tygodniu 23–27.11). Model opiera się głównie na `net_mean7` (46% gain) i `net_lag7`, temperatura ma 1,2% — nie nadąża za wzrostem. Ten sam objaw w 2025 (model bez pogody: bias −1 066 MW w 18–27.11.2025), brak w 2024 (bez wzrostu).
+- **Przyczyna drugorzędna:** święto 11.11 w `net_lag7`/`net_mean7` (dotyczy 12–19.11 i 25.11).
+- **Wykluczone:** braki danych (logi Actions), korekty wsteczne PSE, zmiana kodu, późne uruchamianie workflow (17:30–22:00 UTC zamiast 10:17; nie wpływa na cechy).
+- **Ograniczenie:** Open-Meteo zablokowane w sesji (HTTP 429, dzienny limit), IMGW zablokowane przez proxy — temperatura i bias pełnego modelu w 11.2025 niesprawdzone bezpośrednio; kontrola w dashboardzie opisana w dokumencie.
+- **Kod bez zmian** — propozycja w „Decyzje potrzebne”.
 
 ## 2026-11-16 · I5 System — zrobione
 **Decyzje użytkownika (16.11, `00_fundament.md` sekcja 5):** model celu 1 w systemie — LightGBM; regresja MW — wariant dwuetapowy (rekomendacja była warunkowa; przyjęto niższy błąd ogółem — zmiana na bezpośredni to jedna klasa w `inz/forecast.py`); ceny ujemne jako prawdopodobieństwo; prognoza inż także automatycznie.
