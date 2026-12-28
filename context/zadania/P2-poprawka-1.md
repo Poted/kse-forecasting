@@ -1,6 +1,6 @@
 # Zadanie P2 · Poprawka 1 · Cechy LightGBM: odchylenie temperatury, święta w opóźnieniach
 
-Status: w toku
+Status: zrobione (28.12.2026; wynik: warunek niespełniony, model w wersji 1)
 Akceptacja planu: tak (decyzja użytkownika 28.12.2026)
 Materiały: `docs/etapy/P2-poprawka-bias-listopad.md` (diagnoza), `p2/features.py`, `p2/backtest.py`, `docs/P2/04_wyniki.md`
 

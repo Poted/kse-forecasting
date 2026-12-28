@@ -66,10 +66,23 @@ Wykresy: `docs/fig/p2_5_mae_miesiace.png`, `docs/fig/p2_5_mae_godziny.png`, `doc
 ## 4.5 Aplikacja
 Dashboard (`docs/fig/p2_6_widok_*.png`) prezentuje prognozę na jutro z prognozą PSE, historię prognoz (porównanie z wykonaniem), jakość prognoz w wybranym okresie i analizę profili. Prognoza na jutro jest liczona z aktualnych danych w ok. 40 s (pobranie, trening, prognoza); w chmurze codziennie automatycznie.
 
-**Prognozy operacyjne (bieżące):** od 15.11.2026 prognoza na jutro jest zapisywana codziennie, a po publikacji wykonania porównywana z nim i z planem PSE (zakładka „Historia prognoz”, także wg wersji kodu). Wyniki z okresu testów zostaną dopisane przed tagiem `p2-v1.0`.
+**Prognozy operacyjne (bieżące):** od 15.11.2026 prognoza na jutro jest zapisywana codziennie, a po publikacji wykonania porównywana z nim i z planem PSE (zakładka „Historia prognoz”, także wg wersji kodu).
+
+Okres testów 17.11–27.12.2026 (38 dób z pełnym wykonaniem; prognozy z logów codziennego przebiegu):
+
+| Okres | MAE LightGBM | bias LightGBM |
+|---|---|---|
+| 17.11–27.12.2026 | 598 | −53 |
+| 17.11–02.12.2026 | 706 | −421 |
+| 03.12–27.12.2026 | 528 | +187 |
+
+Na 29 dobach z planem PSE w logu: MAE LightGBM 644 MW, PSE 466 MW. Prognozy operacyjne są zgodne z walidacją kroczącą tego samego modelu: średnia różnica biasu dziennego 89 MW, korelacja 0,975 (`docs/etapy/P2-poprawka-1.md`). Aplikacja liczy więc prognozę tak samo jak walidacja.
+
+**Zaniżanie prognozy 18.11–02.12.2026 i eksperyment z cechami (poprawka 1).** Od 18.11 LightGBM zaniżał prognozę (bias do −1 400 MW). Przyczyna: szybki wzrost zapotrzebowania (ok. +1,9 GW tydzień do tygodnia), za którym model oparty głównie na średniej z ostatnich 7 dób (`net_mean7`) nadąża z opóźnieniem; ten sam objaw wystąpił w listopadzie 2025 (`docs/etapy/P2-poprawka-bias-listopad.md`). Sprawdzono dwie zmiany cech: odchylenie temperatury doby T od dób T−8…T−2 oraz pomijanie dób świątecznych w opóźnieniach. W walidacji kroczącej (19 729 godzin) MAE całości zmienia się z 785 na 776 MW, ale w okresach 15.11–31.12 żaden wariant nie zmniejsza jednocześnie MAE i biasu, a warunek przyjęcia ustalony przed eksperymentem (decyzja 28.12) nie jest spełniony. **Model pozostaje w wersji 1.** Pomijanie świąt poprawia doby, których cechy obejmują święto (MAE 957 → 937 MW, bias −165 → −105 MW), ale pogarsza wynik ogółem.
 
 ## 4.6 Ograniczenia
 - Dane PSE są w wersji po korektach; w chwili prognozy dostępna była wersja pierwotna.
 - Moment publikacji przebiegów modeli pogodowych Open-Meteo nie był sprawdzany; margines prognozy wydanej 48 h wcześniej wynosi co najmniej 13 h.
 - Hiperparametry LightGBM są stałe (bez strojenia).
 - Pogoda to średnia z 8 miast bez wag (możliwe rozszerzenie: wagi wg mocy PV w regionach).
+- Model opiera się głównie na poziomie zapotrzebowania z ostatniego tygodnia (`net_mean7` 46% ważności); przy szybkiej zmianie poziomu (np. ochłodzenie pod koniec listopada) prognoza przez kilka–kilkanaście dób jest przesunięta. Proste cechy temperaturowe nie usunęły tego efektu (poprawka 1).

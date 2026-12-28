@@ -4,9 +4,21 @@ Raporty z wykonania zadań. Najnowszy wpis na górze.
 
 ## Decyzje potrzebne
 - I6 (symulacja magazynu energii — opcja z planu): realizować czy pominąć?
-- **Poprawka P2 — bias LightGBM od 18.11** (`docs/etapy/P2-poprawka-bias-listopad.md`): czy zmienić cechy modelu P2? Propozycja: (1) odchylenie temperatury doby T od średniej z dób T−8…T−2, (2) pomijanie świąt w `net_mean7`, `net_lag7`, `net_lag14`; walidacja `kse-p2 backtest` (całość i 15.11–31.12 każdego roku), potem tag `p2-v1.1` po akceptacji. Zmienia wyniki w `docs/P2/04_wyniki.md`.
 
 ---
+
+## 2026-12-28 · Poprawka P2 (1): eksperyment z cechami LightGBM — nieprzyjęta, model bez zmian
+**Decyzja użytkownika (28.12, `00_fundament.md` sekcja 5):** zmiana cech jako eksperyment z warunkiem przyjęcia ustalonym przed wynikami.
+
+**Zrobione:** cechy v2 w `p2/features.py` (odchylenie temperatury doby T od dób T−8…T−2, doby świąteczne pomijane w `net_mean7` i zastępowane w `net_lag7`/`net_lag14`), polecenie `kse-p2 compare`, workflow „Walidacja P2” (porównanie na bazie Neon, tylko odczyt), testy. Aktywna lista cech nadal v1 — prognoza operacyjna bez zmian. Dokumentacja: `docs/etapy/P2-poprawka-1.md`; `docs/P2/04_wyniki.md` uzupełnione o prognozy operacyjne 17.11–27.12 i wynik eksperymentu.
+
+**Wyniki (walidacja krocząca, 19 729 godzin):** MAE v1 785 → v2 776 MW, ale w okresach 15.11–31.12 MAE 765 → 771 i |bias| 16 → 107 MW; warunek niespełniony. Warianty składowe (same święta, sama temperatura) też go nie spełniają. Prognozy operacyjne zgodne z walidacją (różnica biasu dziennego 89 MW, korelacja 0,975) — **brak błędu aplikacji**. Okres testów 17.11–27.12: MAE 598 MW, bias −53 MW (17.11–02.12: −421, 03.12–27.12: +187). `pytest` 70 passed (`p2`), 111 passed + 1 skipped (`main`), `ruff` bez błędów.
+
+**Inż:** model P2 bez zmian → `inz_dataset` i wyniki I2–I4 aktualne; funkcje `p2/features.py` używane przez inż bez zmian.
+
+**Do zrobienia przed oddaniem P2 (24.01):** zrzuty dashboardu (4 zakładki), akceptacja i tag `p2-v1.1` (zakłada użytkownik).
+
+**Środowisko sesji:** Open-Meteo zwracało HTTP 429 (dzienny limit na wspólnym adresie) — walidacja uruchomiona w GitHub Actions; artefaktów przebiegu nie da się pobrać z sesji (proxy blokuje magazyn GitHub), wyniki odczytane z logu.
 
 ## 2026-11-28 · Poprawka P2: zaniżanie prognozy LightGBM od 18.11 — diagnoza
 - **Objaw:** bias LightGBM −46…−861 MW w każdej dobie 18–27.11 (średnio −522 MW; walidacja 16.08–14.11: +88 MW).
