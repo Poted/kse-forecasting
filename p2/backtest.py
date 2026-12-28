@@ -64,6 +64,8 @@ def load_inputs(engine: Engine) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFram
     actual["hour_utc"] = pd.to_datetime(actual["hour_utc"], utc=True)
     actual["business_date"] = pd.to_datetime(actual["business_date"]).dt.date
     weather["time_utc"] = pd.to_datetime(weather["time_utc"], utc=True)
+    wcols = list(features.WEATHER_VARS)
+    weather[wcols] = weather[wcols].apply(pd.to_numeric, errors="coerce").astype(float)  # NULL → NaN
     pse["hour_utc"] = pd.to_datetime(pse["hour_utc"], utc=True)
     return actual, weather, pse
 
