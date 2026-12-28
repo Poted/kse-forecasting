@@ -127,6 +127,15 @@ def run(
     return Comparison(fc, table, acceptance(table), results["v2"].importance)
 
 
+def daily_table(fc: pd.DataFrame, days: int = 60) -> pd.DataFrame:
+    """Bias dzienny v1, v2 i PSE dla ostatnich `days` dób (okres prognoz operacyjnych)."""
+    last = fc["target_date"].max()
+    part = fc[fc["target_date"] > last - pd.Timedelta(days=days)]
+    err = {c: part[c] - part["y"] for c in ("v1", "v2", PSE)}
+    out = pd.DataFrame({f"bias {k if k != PSE else 'PSE'}": v for k, v in err.items()})
+    return out.groupby(part["target_date"]).mean()
+
+
 def _fmt(v) -> str:
     if isinstance(v, (bool, np.bool_)):
         return "tak" if v else "nie"
@@ -159,7 +168,17 @@ def markdown(cmp: Comparison) -> str:
             f"| {r['warunek']} | {_fmt(r['v1'])} | {_fmt(r['v2'])} | {_fmt(r['spełniony'])} |"
         )
     verdict = "**przyjęta**" if cmp.accepted else "**nieprzyjęta** (model zostaje w wersji 1)"
-    lines += ["", f"Wersja 2: {verdict}.", "", "## Ważność cech v2 (gain, model końcowy)", ""]
+    lines += ["", f"Wersja 2: {verdict}.", ""]
+    daily = daily_table(cmp.forecasts)
+    lines += [
+        "## Bias dzienny — ostatnie 60 dób",
+        "",
+        "| doba | " + " | ".join(daily.columns) + " |",
+    ]
+    lines.append("|---" * (len(daily.columns) + 1) + "|")
+    for day, row in daily.iterrows():
+        lines.append(f"| {day} | " + " | ".join(_fmt(v) for v in row) + " |")
+    lines += ["", "## Ważność cech v2 (gain, model końcowy)", ""]
     lines += ["| cecha | udział |", "|---|---|"]
     share = cmp.importance / cmp.importance.sum()
     lines += [f"| `{k}` | {v:.1%} |" for k, v in share.items()]
