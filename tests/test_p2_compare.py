@@ -5,7 +5,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from p2 import backtest, compare
+from p2 import backtest, compare, features
 from tests.test_p2_features import synthetic_actual, synthetic_weather
 
 
@@ -17,7 +17,7 @@ def test_in_season():
 def _table(v1_all, v2_all, v1_season, v2_season, v1_hol, v2_hol):
     data = {
         "całość": (v1_all, 0, v2_all, 0),
-        "15.11–31.12 (razem)": (*v1_season[:1], v1_season[1], *v2_season),
+        "15.11–31.12 (razem)": (*v1_season, *v2_season),
         "doby ze świętem w opóźnieniach": (v1_hol[0], v1_hol[1], *v2_hol),
     }
     cols = ["MAE v1", "bias v1", "MAE v2", "bias v2"]
@@ -35,8 +35,9 @@ def test_acceptance_rules():
         _table(800, 795, (900, -400), (850, 450), (1000, -300), (900, 100))
     )
     assert not bias_sign.set_index("warunek").loc[
-        "|bias| 15.11–31.12 (razem): v2 < v1", "spełniony"
+        "|bias| 15.11–31.12 (razem): wariant < v1", "spełniony"
     ]
+    assert set(ok["wariant"]) == {"v2"}  # warianty bez kolumn w tabeli są pomijane
 
 
 def test_compare_run_synthetic(monkeypatch):
@@ -44,8 +45,11 @@ def test_compare_run_synthetic(monkeypatch):
     actual, weather = synthetic_actual(), synthetic_weather()
     pse = actual[["hour_utc"]].assign(net_demand_pse=actual["net_demand"] + 100)
     cmp = compare.run(actual, weather, pse, date(2025, 6, 20), date(2025, 7, 10))
-    assert {"v1", "v2"} <= set(cmp.forecasts.columns)
-    assert cmp.forecasts[["v1", "v2"]].notna().all().all()
+    sets = list(features.FEATURE_SETS)
+    assert set(sets) <= set(cmp.forecasts.columns)
+    assert cmp.forecasts[sets].notna().all().all()
+    assert set(cmp.checks["wariant"]) == set(sets) - {"v1"}
+    assert cmp.accepted == cmp.accepted_variant("v2")
     # 26.06 (T−7 = Boże Ciało) w dobach ze świętem; 10.07 — okna bez świąt
     affected = cmp.forecasts.groupby("target_date")["holiday_affected"].first()
     assert affected[date(2025, 6, 26)] and not affected[date(2025, 7, 10)]

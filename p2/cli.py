@@ -136,6 +136,9 @@ def main(argv: list[str] | None = None) -> None:
         print(cmp.table.round(0).to_string())
         print(cmp.checks.to_string(index=False))
         print(compare.daily_table(cmp.forecasts).round(0).to_string())
+        for variant in cmp.checks["wariant"].unique():
+            ok = "spełnia" if cmp.accepted_variant(variant) else "nie spełnia"
+            print(f"{variant}: {ok} warunku przyjęcia")
         print("Wersja 2:", "przyjęta" if cmp.accepted else "nieprzyjęta", "—", args.out)
         return
     db.init_schema(engine)

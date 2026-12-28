@@ -28,12 +28,16 @@ PSE = "net_demand_pse"
 class Comparison:
     forecasts: pd.DataFrame  # target_date, hour_utc, hour_local, y, net_demand_pse, v1, v2
     table: pd.DataFrame  # okres × (MAE, bias) dla v1, v2, PSE
-    checks: pd.DataFrame  # warunek, v1, v2, spełniony
+    checks: pd.DataFrame  # wariant, warunek, v1, wynik, spełniony
     importance: pd.Series  # ważność cech v2 (gain, model końcowy)
+
+    def accepted_variant(self, variant: str) -> bool:
+        return bool(self.checks.loc[self.checks["wariant"] == variant, "spełniony"].all())
 
     @property
     def accepted(self) -> bool:
-        return bool(self.checks["spełniony"].all())
+        """Warunek przyjęcia dotyczy wersji 2 (decyzja 28.12); warianty składowe — informacyjnie."""
+        return self.accepted_variant("v2")
 
 
 def in_season(days: pd.Series) -> pd.Series:
@@ -80,25 +84,33 @@ def metrics_table(fc: pd.DataFrame) -> pd.DataFrame:
     rows = {}
     for name, part in periods(fc).items():
         row = {"godzin": len(part)}
-        for col, label in (("v1", "v1"), ("v2", "v2"), (PSE, "PSE")):
+        for col in [*features.FEATURE_SETS, PSE]:
+            label = "PSE" if col == PSE else col
             row[f"MAE {label}"], row[f"bias {label}"] = _mae_bias(part, col)
         rows[name] = row
     return pd.DataFrame(rows).T
 
 
-def acceptance(table: pd.DataFrame) -> pd.DataFrame:
-    rows = [("MAE całość: v2 ≤ v1", "całość", "MAE", lambda v1, v2: v2 <= v1)]
+def acceptance(table: pd.DataFrame, variants: list[str] | None = None) -> pd.DataFrame:
+    """Warunek przyjęcia (decyzja 28.12) dla każdego wariantu względem v1."""
+    variants = variants or [v for v in features.FEATURE_SETS if v != "v1"]
+    rows = [("MAE całość: wariant ≤ v1", "całość", "MAE", lambda a, b: b <= a)]
     for period in ("15.11–31.12 (razem)", "doby ze świętem w opóźnieniach"):
         rows += [
-            (f"MAE {period}: v2 < v1", period, "MAE", lambda v1, v2: v2 < v1),
-            (f"|bias| {period}: v2 < v1", period, "bias", lambda v1, v2: abs(v2) < abs(v1)),
+            (f"MAE {period}: wariant < v1", period, "MAE", lambda a, b: b < a),
+            (f"|bias| {period}: wariant < v1", period, "bias", lambda a, b: abs(b) < abs(a)),
         ]
     out = []
-    for label, period, metric, ok in rows:
-        if period not in table.index:
+    for variant in variants:
+        if f"MAE {variant}" not in table.columns:
             continue
-        v1, v2 = table.loc[period, f"{metric} v1"], table.loc[period, f"{metric} v2"]
-        out.append({"warunek": label, "v1": v1, "v2": v2, "spełniony": bool(ok(v1, v2))})
+        for label, period, metric, ok in rows:
+            if period not in table.index:
+                continue
+            a, b = table.loc[period, f"{metric} v1"], table.loc[period, f"{metric} {variant}"]
+            out.append(
+                {"wariant": variant, "warunek": label, "v1": a, "wynik": b, "spełniony": ok(a, b)}
+            )
     return pd.DataFrame(out)
 
 
@@ -122,7 +134,7 @@ def run(
         fc[name] = res.forecasts["lightgbm"].to_numpy()
     affected = holiday_affected(data).groupby(data["target_date"]).first()
     fc["holiday_affected"] = fc["target_date"].map(affected).fillna(False).astype(bool)
-    fc = fc.dropna(subset=["y", PSE, "v1", "v2"])
+    fc = fc.dropna(subset=["y", PSE, *features.FEATURE_SETS])
     table = metrics_table(fc)
     return Comparison(fc, table, acceptance(table), results["v2"].importance)
 
@@ -161,14 +173,25 @@ def markdown(cmp: Comparison) -> str:
     ]
     for idx, row in cmp.table.iterrows():
         lines.append(f"| {idx} | " + " | ".join(_fmt(row[c]) for c in cols) + " |")
-    lines += ["", "## Warunek przyjęcia (decyzja 28.12)", "", "| warunek | v1 | v2 | spełniony |"]
-    lines.append("|---|---|---|---|")
+    lines += [
+        "",
+        "## Warunek przyjęcia (decyzja 28.12)",
+        "",
+        "Rozstrzyga wersja v2; warianty składowe (same święta, sama temperatura) — informacyjnie.",
+        "",
+        "| wariant | warunek | v1 | wariant | spełniony |",
+        "|---|---|---|---|---|",
+    ]
     for _, r in cmp.checks.iterrows():
-        lines.append(
-            f"| {r['warunek']} | {_fmt(r['v1'])} | {_fmt(r['v2'])} | {_fmt(r['spełniony'])} |"
-        )
+        cells = [r["wariant"], r["warunek"], _fmt(r["v1"]), _fmt(r["wynik"]), _fmt(r["spełniony"])]
+        lines.append("| " + " | ".join(cells) + " |")
     verdict = "**przyjęta**" if cmp.accepted else "**nieprzyjęta** (model zostaje w wersji 1)"
-    lines += ["", f"Wersja 2: {verdict}.", ""]
+    lines += ["", f"Wersja 2: {verdict}."]
+    for variant in cmp.checks["wariant"].unique():
+        if variant != "v2":
+            ok = "spełnia" if cmp.accepted_variant(variant) else "nie spełnia"
+            lines.append(f"Wariant {variant}: {ok} warunku.")
+    lines.append("")
     daily = daily_table(cmp.forecasts)
     lines += [
         "## Bias dzienny — ostatnie 60 dób",
