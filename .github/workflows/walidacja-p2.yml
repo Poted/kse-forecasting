@@ -40,7 +40,7 @@ jobs:
             exit 1
           fi
           mkdir -p wynik
-          uv run --no-sync kse-p2 compare --out wynik/p2_poprawka1_porownanie.md
+          uv run --no-sync kse-p2 compare --out wynik/p2_poprawka1_porownanie.md --csv wynik/prognozy.csv
           cat wynik/p2_poprawka1_porownanie.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

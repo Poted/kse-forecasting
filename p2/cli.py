@@ -105,6 +105,7 @@ def main(argv: list[str] | None = None) -> None:
     p_cmp.add_argument(
         "--out", type=Path, default=FIG_DIR / "p2_poprawka1_porownanie.md", help="plik Markdown"
     )
+    p_cmp.add_argument("--csv", type=Path, help="prognozy godzinowe v1/v2/PSE (CSV)")
     p_fc = sub.add_parser("forecast", help="prognoza netto na jutro (FR-10)")
     p_fc.add_argument("--no-update", action="store_true", help="bez pobierania nowych danych")
     args = parser.parse_args(argv)
@@ -130,6 +131,8 @@ def main(argv: list[str] | None = None) -> None:
         cmp = compare.run(*backtest.load_inputs(engine))
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(compare.markdown(cmp), encoding="utf-8")
+        if args.csv:
+            cmp.forecasts.to_csv(args.csv, index=False)
         print(cmp.table.round(0).to_string())
         print(cmp.checks.to_string(index=False))
         print("Wersja 2:", "przyjęta" if cmp.accepted else "nieprzyjęta", "—", args.out)
