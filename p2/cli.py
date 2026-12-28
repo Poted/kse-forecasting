@@ -101,6 +101,10 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_bt = sub.add_parser("backtest", help="walidacja krocząca i porównanie z PSE")
     p_bt.add_argument("--no-save", action="store_true", help="bez zapisu prognoz do bazy")
+    p_cmp = sub.add_parser("compare", help="porównanie wersji cech v1/v2 (poprawka 1)")
+    p_cmp.add_argument(
+        "--out", type=Path, default=FIG_DIR / "p2_poprawka1_porownanie.md", help="plik Markdown"
+    )
     p_fc = sub.add_parser("forecast", help="prognoza netto na jutro (FR-10)")
     p_fc.add_argument("--no-update", action="store_true", help="bez pobierania nowych danych")
     args = parser.parse_args(argv)
@@ -119,6 +123,16 @@ def main(argv: list[str] | None = None) -> None:
         print(table.to_string(index=False))
         for w in res.warnings:
             print("UWAGA:", w)
+        return
+    if args.cmd == "compare":
+        from p2 import compare
+
+        cmp = compare.run(*backtest.load_inputs(engine))
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(compare.markdown(cmp), encoding="utf-8")
+        print(cmp.table.round(0).to_string())
+        print(cmp.checks.to_string(index=False))
+        print("Wersja 2:", "przyjęta" if cmp.accepted else "nieprzyjęta", "—", args.out)
         return
     db.init_schema(engine)
     actual, weather, pse = backtest.load_inputs(engine)

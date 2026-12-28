@@ -9,6 +9,10 @@ decyzje 13.11):
 - kalendarz.
 Plan dobowy PSE (publikowany ok. 16:00 dnia D) NIE jest cechą — tylko benchmark.
 
+Wersje cech (`FEATURE_SETS`): v1 — `p2-v1.0`; v2 — poprawka 1 (decyzja 28.12.2026): doby
+świąteczne pomijane w średniej tygodniowej i zastępowane w opóźnieniach tygodniowych, odchylenie
+temperatury doby T od dób T−8…T−2. `build_day` zwraca kolumny obu wersji.
+
 Każda doba prognozy budowana jest funkcją `build_day`, która sama odcina dane niedostępne
 w chwili prognozy. Test braku przecieku: `tests/test_p2_features.py`.
 """
@@ -29,7 +33,9 @@ WEATHER_VARS = ("shortwave_radiation", "cloud_cover", "temperature_2m", "wind_sp
 PL_HOLIDAYS = holidays.Poland(years=range(2023, 2031))
 
 LAG_DAYS = (2, 3, 7, 14)  # względem doby docelowej T; T−2 = D−1 (ostatnia pełna doba)
-FEATURES = [
+HISTORY_DAYS = 28  # zapas historii: zastępowanie dób świątecznych dobą o tydzień wcześniejszą
+# Wersja 1 (p2-v1.0, walidacja P2.5). Zostaje do porównania (`kse-p2 compare`).
+FEATURES_V1 = [
     "hour_local",
     "dow",
     "month",
@@ -46,6 +52,17 @@ FEATURES = [
     "rad_day_mean",
     "pv_est",
 ]
+# Wersja 2 (poprawka 1, decyzja 28.12): opóźnienia bez dób świątecznych i odchylenie temperatury
+# doby T od okna `net_mean7` (T−8…T−2) — informacja o zmianie poziomu względem ostatniego tygodnia.
+_V2_REPLACE = {
+    "net_lag7": "net_lag7_adj",
+    "net_lag14": "net_lag14_adj",
+    "net_mean7": "net_mean7_adj",
+}
+FEATURES_V2 = [_V2_REPLACE.get(f, f) for f in FEATURES_V1] + ["temp_day_mean", "temp_anom7"]
+FEATURE_SETS = {"v1": FEATURES_V1, "v2": FEATURES_V2}
+# Cechy używane w prognozie i walidacji. v2 włączana dopiero po spełnieniu warunku przyjęcia.
+FEATURES = FEATURES_V1
 
 
 def day_start_utc(d: date) -> pd.Timestamp:
@@ -98,6 +115,22 @@ def _weather_for_hours(weather: pd.DataFrame, hours: pd.Series) -> pd.DataFrame:
     return out
 
 
+def non_holiday_lag(t: date, k: int, max_weeks: int = 3) -> int:
+    """Opóźnienie k (wielokrotność tygodnia) przesunięte o tydzień wstecz, jeśli doba T−k jest
+    świętem — ten sam dzień tygodnia, doba robocza (najwyżej `max_weeks` przesunięć)."""
+    lag_k = k
+    for _ in range(max_weeks):
+        if t - timedelta(days=lag_k) not in PL_HOLIDAYS:
+            break
+        lag_k += 7
+    return lag_k
+
+
+def target_hours_many(days: list[date]) -> pd.Series:
+    """Godziny UTC (początek godziny) wszystkich podanych dób handlowych."""
+    return pd.concat([target_hours(day)["hour_utc"] for day in days], ignore_index=True)
+
+
 def build_day(d: date, actual: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
     """Cechy dla wszystkich godzin doby T = D+1, z prognozy wykonanej w dniu D o 12:00.
 
@@ -110,7 +143,7 @@ def build_day(d: date, actual: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFr
     rows.insert(1, "forecast_date", d)
 
     act = available_actuals(actual, d)
-    act = act[act["business_date"] >= t - timedelta(days=max(LAG_DAYS) + 7)]
+    act = act[act["business_date"] >= t - timedelta(days=max(LAG_DAYS) + HISTORY_DAYS)]
     net = _by_day_hour(act, "net_demand")
     demand = _by_day_hour(act, "demand")
     pv = _by_day_hour(act, "pv")
@@ -123,10 +156,14 @@ def build_day(d: date, actual: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFr
 
     for k in LAG_DAYS:
         rows[f"net_lag{k}"] = lag(net, k)
+    for k in (7, 14):
+        rows[f"net_lag{k}_adj"] = lag(net, non_holiday_lag(t, k))
     rows["demand_lag2"] = lag(demand, 2)
     rows["pv_lag2"] = lag(pv, 2)
     last7 = [t - timedelta(days=k) for k in range(2, 9)]
     rows["net_mean7"] = net.reindex(last7).mean().reindex(rows["hour_local"]).to_numpy()
+    work7 = [day for day in last7 if day not in PL_HOLIDAYS] or last7
+    rows["net_mean7_adj"] = net.reindex(work7).mean().reindex(rows["hour_local"]).to_numpy()
     day2 = t - timedelta(days=2)
     rows["net_daymean_lag2"] = float(net.loc[day2].mean()) if day2 in net.index else np.nan
 
@@ -135,6 +172,10 @@ def build_day(d: date, actual: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFr
     for v in WEATHER_VARS:
         rows[v] = wx[v].to_numpy()
     rows["rad_day_mean"] = rows["shortwave_radiation"].mean()
+    rows["temp_day_mean"] = rows["temperature_2m"].mean()
+    past7_hours = target_hours_many(last7)
+    past7_temp = _weather_for_hours(w_avail, past7_hours)["temperature_2m"]
+    rows["temp_anom7"] = rows["temp_day_mean"] - past7_temp.mean()
 
     # Szacunek PV: (PV / prognozowane promieniowanie) z dób T−8..T−2 × promieniowanie godziny T.
     # Odzwierciedla przyrost mocy zainstalowanej PV, którego nie ma w samej pogodzie.

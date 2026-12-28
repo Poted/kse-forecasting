@@ -69,7 +69,8 @@ def test_forecast_moment_is_noon_local():
 
 
 def test_no_pse_plan_in_features():
-    assert not [f for f in features.FEATURES if "pse" in f or "kse_pow" in f or "gen_fv" in f]
+    for feats in features.FEATURE_SETS.values():
+        assert not [f for f in feats if "pse" in f or "kse_pow" in f or "gen_fv" in f]
 
 
 @pytest.mark.parametrize("d", [date(2025, 6, 10), date(2025, 7, 1)])
@@ -101,7 +102,8 @@ def test_available_data_is_used():
     w2 = weather.copy()
     w2["temperature_2m"] += 1
     assert not features.build_day(d, actual, w2)["temperature_2m"].equals(base["temperature_2m"])
-    assert base[features.FEATURES].notna().all().all()
+    for feats in features.FEATURE_SETS.values():
+        assert base[feats].notna().all().all()
 
 
 def test_radiation_uses_preceding_hour_convention():
@@ -147,3 +149,54 @@ def test_backtest_trains_only_on_known_days(monkeypatch):
     table = backtest.evaluate(fc)
     assert table.loc["PSE (plan dobowy)", "MAE"] == pytest.approx(100)
     assert set(table.index) == {"naive_d1", "naive_week", "lightgbm", "PSE (plan dobowy)"}
+
+
+# --- Poprawka 1 (decyzja 28.12.2026): opóźnienia bez dób świątecznych, odchylenie temperatury ---
+
+CORPUS_CHRISTI = date(2025, 6, 19)  # Boże Ciało (czwartek) — święto w zakresie danych syntetycznych
+
+
+def test_feature_sets():
+    assert features.FEATURE_SETS["v1"] == features.FEATURES_V1
+    v2 = features.FEATURE_SETS["v2"]
+    assert {"net_lag7_adj", "net_lag14_adj", "net_mean7_adj", "temp_day_mean", "temp_anom7"} <= set(
+        v2
+    )
+    assert not {"net_lag7", "net_lag14", "net_mean7"} & set(v2)
+    assert len(v2) == len(features.FEATURES_V1) + 2
+
+
+def test_non_holiday_lag():
+    assert features.non_holiday_lag(date(2025, 6, 26), 7) == 14  # T−7 = Boże Ciało
+    assert features.non_holiday_lag(date(2025, 7, 3), 14) == 21  # T−14 = Boże Ciało
+    assert features.non_holiday_lag(date(2025, 6, 27), 7) == 7
+    assert features.non_holiday_lag(date(2026, 1, 1), 7) == 14  # T−7 = 25.12.2025
+
+
+def test_holiday_excluded_from_lags():
+    actual, weather = synthetic_actual(), synthetic_weather()
+    actual.loc[actual["business_date"] == CORPUS_CHRISTI, "net_demand"] += 10_000
+    t = date(2025, 6, 26)  # T−7 = Boże Ciało; okno T−8…T−2 = 18–24.06 zawiera 19.06
+    rows = features.build_day(t - timedelta(days=1), actual, weather)
+    src = actual[actual["business_date"] == t - timedelta(days=14)]
+    src = src.set_index(src["hour_utc"].dt.tz_convert(features.TZ).dt.hour)
+    assert rows.loc[5, "net_lag7_adj"] == pytest.approx(src.loc[5, "net_demand"])
+    assert rows.loc[5, "net_lag7"] > rows.loc[5, "net_lag7_adj"] + 5_000
+    assert (rows["net_mean7"] - rows["net_mean7_adj"]).gt(1_000).all()
+
+    clean = features.build_day(date(2025, 7, 9), actual, weather)  # T = 10.07, okno bez świąt
+    pd.testing.assert_series_equal(clean["net_mean7"], clean["net_mean7_adj"], check_names=False)
+    pd.testing.assert_series_equal(clean["net_lag7"], clean["net_lag7_adj"], check_names=False)
+
+
+def test_temperature_anomaly():
+    actual, weather = synthetic_actual(), synthetic_weather()
+    t = date(2025, 6, 20)
+    weather["temperature_2m"] = 10.0
+    in_t = (weather["time_utc"] >= features.day_start_utc(t)) & (
+        weather["time_utc"] <= features.day_start_utc(t + timedelta(days=1))
+    )
+    weather.loc[in_t, "temperature_2m"] = 15.0
+    rows = features.build_day(t - timedelta(days=1), actual, weather)
+    assert rows["temp_day_mean"].eq(15.0).all()
+    assert rows["temp_anom7"].eq(5.0).all()
