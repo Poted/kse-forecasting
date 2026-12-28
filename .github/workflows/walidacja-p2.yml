@@ -1,0 +1,48 @@
+# Porównanie wersji cech LightGBM P2 (v1 / v2) w walidacji kroczącej — poprawka 1 (decyzja 28.12.2026).
+# Uruchamiane ręcznie (zakładka Actions → „Walidacja P2” → Run workflow).
+# Tylko odczyt z bazy (sekret DATABASE_URL): dane PSE i pogoda z bazy, bez pobierania z API i bez zapisu.
+# Wynik: tabela w podsumowaniu przebiegu (Summary) i plik Markdown jako artefakt.
+# Kod z gałęzi `p2`. GitHub uruchamia ręcznie tylko workflow z gałęzi domyślnej — plik jest także na `main`.
+name: Walidacja P2
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: walidacja-p2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: p2
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalacja zależności (uv.lock)
+        run: |
+          pip install uv==0.11.32
+          uv sync --frozen --no-dev
+      - name: Porównanie v1 / v2
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Brak sekretu DATABASE_URL w ustawieniach repozytorium." >&2
+            exit 1
+          fi
+          mkdir -p wynik
+          uv run --no-sync kse-p2 compare --out wynik/p2_poprawka1_porownanie.md
+          cat wynik/p2_poprawka1_porownanie.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p2-poprawka1-porownanie
+          path: wynik/

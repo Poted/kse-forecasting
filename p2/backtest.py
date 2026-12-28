@@ -64,6 +64,8 @@ def load_inputs(engine: Engine) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFram
     actual["hour_utc"] = pd.to_datetime(actual["hour_utc"], utc=True)
     actual["business_date"] = pd.to_datetime(actual["business_date"]).dt.date
     weather["time_utc"] = pd.to_datetime(weather["time_utc"], utc=True)
+    wcols = list(features.WEATHER_VARS)
+    weather[wcols] = weather[wcols].apply(pd.to_numeric, errors="coerce").astype(float)  # NULL → NaN
     pse["hour_utc"] = pd.to_datetime(pse["hour_utc"], utc=True)
     return actual, weather, pse
 
@@ -85,10 +87,11 @@ def monthly_blocks(first: date, last: date) -> list[tuple[date, date]]:
     return blocks
 
 
-def train_lgbm(train: pd.DataFrame) -> lgb.LGBMRegressor:
+def train_lgbm(train: pd.DataFrame, feats: list[str] | None = None) -> lgb.LGBMRegressor:
+    feats = feats or features.FEATURES
     train = train.dropna(subset=["y"])
     model = lgb.LGBMRegressor(**LGBM_PARAMS)
-    model.fit(train[features.FEATURES], train["y"])
+    model.fit(train[feats], train["y"])
     return model
 
 
@@ -98,6 +101,7 @@ class BacktestResult:
     train_info: list[dict] = field(default_factory=list)
     importance: pd.Series | None = None
     final_model: lgb.LGBMRegressor | None = None
+    feats: list[str] = field(default_factory=lambda: list(features.FEATURES))
 
 
 def run_backtest(
@@ -106,9 +110,16 @@ def run_backtest(
     pse: pd.DataFrame,
     first_test: date = FIRST_TEST_TARGET,
     last_test: date | None = None,
+    feats: list[str] | None = None,
+    data: pd.DataFrame | None = None,
 ) -> BacktestResult:
+    """Walidacja krocząca. `feats` — lista cech LightGBM (domyślnie `features.FEATURES`);
+    `data` — gotowy zbiór z `features.build_dataset` (np. wspólny dla kilku wersji cech)."""
+    feats = feats or features.FEATURES
     last_test = last_test or last_complete_day(actual)
-    data = features.build_dataset(actual, weather, FIRST_TRAIN_TARGET, last_test)
+    if data is None:
+        data = features.build_dataset(actual, weather, FIRST_TRAIN_TARGET, last_test)
+    data = data[data["target_date"] <= last_test]
     test = data[data["target_date"] >= first_test].copy()
     for name, col in BASELINE_COLUMN.items():
         test[name] = test[col]
@@ -118,9 +129,9 @@ def run_backtest(
     for start, end in monthly_blocks(first_test, last_test):
         cutoff = start - timedelta(days=2)  # doby docelowe ≤ D0 − 1, D0 = start − 1
         train = data[data["target_date"] <= cutoff]
-        model = train_lgbm(train)
+        model = train_lgbm(train, feats)
         mask = (test["target_date"] >= start) & (test["target_date"] <= end)
-        test.loc[mask, "lightgbm"] = model.predict(test.loc[mask, features.FEATURES])
+        test.loc[mask, "lightgbm"] = model.predict(test.loc[mask, feats])
         info.append(
             {
                 "test_from": str(start),
@@ -130,10 +141,10 @@ def run_backtest(
             }
         )
 
-    final = train_lgbm(data)
-    importance = pd.Series(
-        final.booster_.feature_importance("gain"), index=features.FEATURES
-    ).sort_values(ascending=False)
+    final = train_lgbm(data, feats)
+    importance = pd.Series(final.booster_.feature_importance("gain"), index=feats).sort_values(
+        ascending=False
+    )
     out = test.merge(pse, on="hour_utc", how="left")
     cols = [
         "target_date",
@@ -144,7 +155,7 @@ def run_backtest(
         "net_demand_pse",
         *MODELS,
     ]
-    return BacktestResult(out[cols], info, importance, final)
+    return BacktestResult(out[cols], info, importance, final, list(feats))
 
 
 def evaluate(fc: pd.DataFrame) -> pd.DataFrame:
@@ -205,7 +216,7 @@ def save_runs(
             conn.execute(sa.text(f'SET search_path TO "{schema}"'))
         for name in MODELS:
             params = (
-                {"lgbm": LGBM_PARAMS, "features": features.FEATURES}
+                {"lgbm": LGBM_PARAMS, "features": result.feats}
                 if name == "lightgbm"
                 else {"column": BASELINE_COLUMN[name]}
             )

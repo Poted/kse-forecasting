@@ -145,6 +145,7 @@ Wyniki sprawdzenia danych (1.11.2026): ograniczenia PV w 444 z 765 dni, 12 480 k
 | 16.11 | System inż (I5): regresja MW — wariant dwuetapowy LightGBM (prawdopodobieństwo × wielkość warunkowa; niższy MAE ogółem: 118 wobec 132 MW) |
 | 16.11 | System inż (I5): ceny ujemne prezentowane jako prawdopodobieństwo, bez flagi (próg z treningu źle skalibrowany dla 2026) |
 | 16.11 | System inż (I5): prognoza inż na jutro uruchamiana także automatycznie w GitHub Actions, jak P2; przycisk w dashboardzie i CLI zostają |
+| 28.12 | Poprawka P2 (zaniżanie prognozy od 18.11, `docs/etapy/P2-poprawka-bias-listopad.md`): zmiana cech LightGBM wprowadzana jako eksperyment z walidacją — (1) odchylenie temperatury doby T od średniej z dób T−8…T−2, (2) doby świąteczne pomijane w `net_mean7`, a w `net_lag7`/`net_lag14` zastępowane dobą o tydzień wcześniejszą. Warunek przyjęcia: MAE całości w walidacji kroczącej nie gorszy, bias i MAE w okresach 15.11–31.12 oraz w dobach po świętach mniejsze. Inaczej model bez zmian, a diagnoza opisana jako ograniczenie w `docs/P2/04_wyniki.md`. Tag `p2-v1.1` po akceptacji |
 
 ## 6. Pytania otwarte
 - Dokładna data oddania pracy inżynierskiej; zasady uczelni dot. AI; wymagany szablon pracy.
