@@ -52,4 +52,6 @@ def test_compare_run_synthetic(monkeypatch):
     assert cmp.table.loc["całość", "MAE PSE"] == pytest.approx(100)
     assert "temp_anom7" in cmp.importance.index
     text = compare.markdown(cmp)
-    assert "Warunek przyjęcia" in text and "| całość |" in text
+    assert "Warunek przyjęcia" in text and "| całość |" in text and "Bias dzienny" in text
+    daily = compare.daily_table(cmp.forecasts)
+    assert daily["bias PSE"].round(6).eq(100).all()
