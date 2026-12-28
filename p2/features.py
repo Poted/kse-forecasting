@@ -60,7 +60,13 @@ _V2_REPLACE = {
     "net_mean7": "net_mean7_adj",
 }
 FEATURES_V2 = [_V2_REPLACE.get(f, f) for f in FEATURES_V1] + ["temp_day_mean", "temp_anom7"]
-FEATURE_SETS = {"v1": FEATURES_V1, "v2": FEATURES_V2}
+# Warianty składowe v2 (tylko do porównania): same święta, sama temperatura.
+FEATURE_SETS = {
+    "v1": FEATURES_V1,
+    "v2": FEATURES_V2,
+    "v2_swieta": [_V2_REPLACE.get(f, f) for f in FEATURES_V1],
+    "v2_temperatura": FEATURES_V1 + ["temp_day_mean", "temp_anom7"],
+}
 # Cechy używane w prognozie i walidacji. v2 włączana dopiero po spełnieniu warunku przyjęcia.
 FEATURES = FEATURES_V1
 
