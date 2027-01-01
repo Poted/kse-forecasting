@@ -6,10 +6,11 @@ Modele:
 - `lightgbm`  — LightGBM na cechach z `p2/features.py`.
 Benchmark: prognoza PSE z planu dobowego (`net_demand_pse`, publikowana ok. 16:00 dnia D).
 
-Walidacja krocząca (decyzja 08.11): prognozy dla dób od 27.09.2024; LightGBM douczany
-co miesiąc na rosnącym oknie od początku danych. Model dla dób miesiąca M uczony na dobach
-docelowych ≤ D0 − 1, gdzie D0 = doba wykonania pierwszej prognozy w M (wartości rzeczywiste
-tych dób są znane w chwili prognozy).
+Walidacja krocząca (decyzja 08.11): prognozy dla dób od 27.09.2024, rosnące okno od początku
+danych. Douczanie (decyzja 01.01.2027): codziennie — model dla doby T uczony na dobach
+docelowych ≤ T−2 (= D−1, wykonanie znane w chwili prognozy), dokładnie jak prognoza operacyjna
+(`p2/forecast.py`). Wariant `monthly` (P2.5, do porównań): model dla dób miesiąca M uczony na
+dobach ≤ D0 − 1, gdzie D0 = doba wykonania pierwszej prognozy w M.
 """
 
 from __future__ import annotations
@@ -94,6 +95,7 @@ def daily_blocks(first: date, last: date) -> list[tuple[date, date]]:
 
 
 RETRAIN = {"monthly": monthly_blocks, "daily": daily_blocks}
+DEFAULT_RETRAIN = "daily"
 
 
 def train_lgbm(train: pd.DataFrame, feats: list[str] | None = None) -> lgb.LGBMRegressor:
@@ -111,6 +113,7 @@ class BacktestResult:
     importance: pd.Series | None = None
     final_model: lgb.LGBMRegressor | None = None
     feats: list[str] = field(default_factory=lambda: list(features.FEATURES))
+    retrain: str = DEFAULT_RETRAIN
 
 
 def run_backtest(
@@ -121,12 +124,12 @@ def run_backtest(
     last_test: date | None = None,
     feats: list[str] | None = None,
     data: pd.DataFrame | None = None,
-    retrain: str = "monthly",
+    retrain: str = DEFAULT_RETRAIN,
 ) -> BacktestResult:
     """Walidacja krocząca. `feats` — lista cech LightGBM (domyślnie `features.FEATURES`);
     `data` — gotowy zbiór z `features.build_dataset` (np. wspólny dla kilku wersji cech);
-    `retrain` — `monthly` (P2.5) albo `daily` (dla doby T trening na dobach ≤ T−2, jak w
-    prognozie operacyjnej)."""
+    `retrain` — `daily` (dla doby T trening na dobach ≤ T−2, jak w prognozie operacyjnej)
+    albo `monthly` (P2.5)."""
     feats = feats or features.FEATURES
     last_test = last_test or last_complete_day(actual)
     if data is None:
@@ -167,7 +170,7 @@ def run_backtest(
         "net_demand_pse",
         *MODELS,
     ]
-    return BacktestResult(out[cols], info, importance, final, list(feats))
+    return BacktestResult(out[cols], info, importance, final, list(feats), retrain)
 
 
 def evaluate(fc: pd.DataFrame) -> pd.DataFrame:
@@ -188,12 +191,10 @@ def evaluate(fc: pd.DataFrame) -> pd.DataFrame:
 
 def evaluate_periods(fc: pd.DataFrame) -> dict[str, pd.DataFrame]:
     td = pd.to_datetime(fc["target_date"])
-    periods = {
-        "całość": fc,
-        "27.09–31.12.2024": fc[td.dt.year == 2024],
-        "2025": fc[td.dt.year == 2025],
-        "2026": fc[td.dt.year == 2026],
-    }
+    periods = {"całość": fc}
+    for year in sorted(td.dt.year.unique()):
+        label = "27.09–31.12.2024" if year == 2024 else str(year)
+        periods[label] = fc[td.dt.year == year]
     return {k: evaluate(v) for k, v in periods.items() if not v.empty}
 
 
@@ -228,7 +229,7 @@ def save_runs(
             conn.execute(sa.text(f'SET search_path TO "{schema}"'))
         for name in MODELS:
             params = (
-                {"lgbm": LGBM_PARAMS, "features": result.feats}
+                {"lgbm": LGBM_PARAMS, "features": result.feats, "retrain": result.retrain}
                 if name == "lightgbm"
                 else {"column": BASELINE_COLUMN[name]}
             )

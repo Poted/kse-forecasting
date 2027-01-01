@@ -125,7 +125,7 @@ def run(
     data = features.build_dataset(actual, weather, backtest.FIRST_TRAIN_TARGET, last_test)
     results = {
         name: backtest.run_backtest(
-            actual, weather, pse, first_test, last_test, feats=feats, data=data
+            actual, weather, pse, first_test, last_test, feats=feats, data=data, retrain="monthly"
         )
         for name, feats in features.FEATURE_SETS.items()
     }

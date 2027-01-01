@@ -82,7 +82,7 @@ def run(engine: Engine, data_dir: Path, skip_download: bool = False) -> dict:
     if has_backtest(engine):
         summary["walidacja"] = "jest w bazie"
     else:
-        log.info("Walidacja krocząca (ok. 1 min)")
+        log.info("Walidacja krocząca z douczaniem codziennym (ok. 5–10 min)")
         actual, weather, pse_plan = backtest.load_inputs(engine)
         res = backtest.run_backtest(actual, weather, pse_plan)
         table = backtest.evaluate(res.forecasts)

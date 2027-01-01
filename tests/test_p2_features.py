@@ -140,7 +140,10 @@ def test_backtest_trains_only_on_known_days(monkeypatch):
     monkeypatch.setattr(backtest, "FIRST_TRAIN_TARGET", date(2025, 5, 3))
     actual, weather = synthetic_actual(), synthetic_weather()
     pse = actual[["hour_utc"]].assign(net_demand_pse=actual["net_demand"] + 100)
-    res = backtest.run_backtest(actual, weather, pse, date(2025, 6, 20), date(2025, 7, 10))
+    res = backtest.run_backtest(
+        actual, weather, pse, date(2025, 6, 20), date(2025, 7, 10), retrain="monthly"
+    )
+    assert len(res.train_info) == 2 and res.retrain == "monthly"
     for block in res.train_info:
         first_forecast_day = date.fromisoformat(block["test_from"]) - timedelta(days=1)
         assert date.fromisoformat(block["train_to"]) <= first_forecast_day - timedelta(days=1)
