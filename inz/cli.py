@@ -479,6 +479,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     p_c1 = sub.add_parser("c1", help="cel 1: modele bazowe i LightGBM (I2)")
     p_c2 = sub.add_parser("c2", help="cel 2: ujemne ceny RCE (I4)")
+    p_var = sub.add_parser("p2-variants", help="wpływ wariantów prognozy P2 na modele inż")
+    p_var.add_argument("--out", type=Path, default=FIG_DIR / "inz_warianty_p2.md")
     p_fc = sub.add_parser("forecast", help="prognoza ryzyka nadpodaży na jutro (FR-15)")
     p_fc.add_argument("--force", action="store_true", help="przelicz, nawet jeśli jest w bazie")
     p_init = sub.add_parser("init", help="zbiór, eksperymenty (jeśli brak) i prognoza")
@@ -503,6 +505,15 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd == "dataset":
         run_dataset(_engine(), save=not args.no_save, export=args.export)
+    elif args.cmd == "p2-variants":
+        from inz import p2_variants
+
+        table, check = p2_variants.run(_engine())
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(p2_variants.markdown(table, check), encoding="utf-8")
+        with pd.option_context("display.width", 200, "display.max_columns", 20):
+            print(table.round(4).to_string(index=False))
+            print(check.round(4).to_string(index=False))
     elif args.cmd == "c1":
         run_c1(_engine(), save=not args.no_save)
     elif args.cmd == "forecast":

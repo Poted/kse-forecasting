@@ -1,0 +1,43 @@
+# Wpływ wariantów prognozy P2 (douczanie codzienne, korekta, cecha błędu P2) na modele inż —
+# poprawka 2 P2 (decyzja 01.01.2027). Uruchamiane ręcznie (Actions → „Walidacja inż: warianty P2”).
+# Tylko odczyt z bazy (sekret DATABASE_URL), bez zapisu. Wynik w podsumowaniu przebiegu (Summary).
+# Kod z gałęzi `main`. Czas: ok. 30–60 min.
+name: "Walidacja inż: warianty P2"
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: walidacja-inz-p2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalacja zależności (uv.lock)
+        run: |
+          pip install uv==0.11.32
+          uv sync --frozen --no-dev
+      - name: Warianty P2 w modelach inż
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Brak sekretu DATABASE_URL w ustawieniach repozytorium." >&2
+            exit 1
+          fi
+          mkdir -p wynik
+          uv run --no-sync kse-inz p2-variants --out wynik/inz_warianty_p2.md
+          cat wynik/inz_warianty_p2.md >> "$GITHUB_STEP_SUMMARY"
