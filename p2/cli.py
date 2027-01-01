@@ -101,10 +101,14 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_bt = sub.add_parser("backtest", help="walidacja krocząca i porównanie z PSE")
     p_bt.add_argument("--no-save", action="store_true", help="bez zapisu prognoz do bazy")
-    p_cmp = sub.add_parser("compare", help="porównanie wersji cech v1/v2 (poprawka 1)")
+    p_cmp = sub.add_parser("compare", help="porównanie wariantów (poprawki 1 i 2)")
     p_cmp.add_argument(
-        "--out", type=Path, default=FIG_DIR / "p2_poprawka1_porownanie.md", help="plik Markdown"
+        "--experiment",
+        choices=["cechy", "korekta"],
+        default="cechy",
+        help="cechy: v1/v2 (poprawka 1); korekta: douczanie codzienne i korekta (poprawka 2)",
     )
+    p_cmp.add_argument("--out", type=Path, help="plik Markdown (domyślnie docs/fig/…)")
     p_cmp.add_argument("--csv", type=Path, help="prognozy godzinowe v1/v2/PSE (CSV)")
     p_fc = sub.add_parser("forecast", help="prognoza netto na jutro (FR-10)")
     p_fc.add_argument("--no-update", action="store_true", help="bez pobierania nowych danych")
@@ -125,8 +129,27 @@ def main(argv: list[str] | None = None) -> None:
         for w in res.warnings:
             print("UWAGA:", w)
         return
+    if args.cmd == "compare" and args.experiment == "korekta":
+        from p2 import compare_correction as cc
+
+        out = args.out or FIG_DIR / "p2_poprawka2_porownanie.md"
+        cmp = cc.run(*backtest.load_inputs(engine))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(cc.markdown(cmp), encoding="utf-8")
+        if args.csv:
+            cmp.forecasts.to_csv(args.csv, index=False)
+        with pd.option_context("display.width", 250, "display.max_columns", 30):
+            print(cmp.table.round(0).to_string())
+            print(cmp.checks.to_string(index=False))
+            print(cc.daily_table(cmp.forecasts).round(0).to_string())
+        for variant in cc.CORRECTIONS:
+            ok = "spełnia" if cmp.accepted_variant(variant) else "nie spełnia"
+            print(f"{variant}: {ok} części P2 warunku przyjęcia")
+        return
     if args.cmd == "compare":
         from p2 import compare
+
+        args.out = args.out or FIG_DIR / "p2_poprawka1_porownanie.md"
 
         cmp = compare.run(*backtest.load_inputs(engine))
         args.out.parent.mkdir(parents=True, exist_ok=True)

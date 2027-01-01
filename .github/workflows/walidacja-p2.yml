@@ -1,4 +1,5 @@
-# Porównanie wersji cech LightGBM P2 (v1 / v2) w walidacji kroczącej — poprawka 1 (decyzja 28.12.2026).
+# Porównania w walidacji kroczącej P2: poprawka 1 (cechy v1 / v2, decyzja 28.12.2026) i poprawka 2
+# (douczanie codzienne, korekta z ostatnich błędów, decyzja 01.01.2027; ok. 20–40 min).
 # Uruchamiane ręcznie (zakładka Actions → „Walidacja P2” → Run workflow).
 # Tylko odczyt z bazy (sekret DATABASE_URL): dane PSE i pogoda z bazy, bez pobierania z API i bez zapisu.
 # Wynik: tabela w podsumowaniu przebiegu (Summary) i plik Markdown jako artefakt.
@@ -7,6 +8,12 @@ name: Walidacja P2
 
 on:
   workflow_dispatch:
+    inputs:
+      eksperyment:
+        description: "cechy = poprawka 1 (v1/v2); korekta = poprawka 2 (douczanie codzienne, korekta)"
+        type: choice
+        options: [korekta, cechy]
+        default: korekta
 
 concurrency:
   group: walidacja-p2
@@ -18,7 +25,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,14 +41,16 @@ jobs:
       - name: Porównanie v1 / v2
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          EKSPERYMENT: ${{ inputs.eksperyment || 'korekta' }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "Brak sekretu DATABASE_URL w ustawieniach repozytorium." >&2
             exit 1
           fi
           mkdir -p wynik
-          uv run --no-sync kse-p2 compare --out wynik/p2_poprawka1_porownanie.md --csv wynik/prognozy.csv
-          cat wynik/p2_poprawka1_porownanie.md >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync kse-p2 compare --experiment "$EKSPERYMENT" \
+            --out wynik/porownanie.md --csv wynik/prognozy.csv
+          cat wynik/porownanie.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: p2-poprawka1-porownanie
