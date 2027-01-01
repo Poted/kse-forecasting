@@ -39,7 +39,8 @@ def metrics_markdown(periods: dict[str, pd.DataFrame], importance: pd.Series, n_
         "# P2.5 — metryki modeli zapotrzebowania netto",
         "",
         "Wygenerowano: `uv run kse-p2 backtest`. Prognoza w dniu D o 12:00 na godziny doby D+1.",
-        "Walidacja krocząca, LightGBM douczany co miesiąc. Wartości w MW, MAPE w %. Wspólny",
+        "Walidacja krocząca, LightGBM douczany codziennie (jak prognoza operacyjna; wariant",
+        "`--retrain monthly` — co miesiąc, P2.5). Wartości w MW, MAPE w %. Wspólny",
         "zbiór godzin: wszystkie modele i PSE mają prognozę i jest wykonanie.",
         "\\* PSE: plan dobowy publikowany ok. 16:00 dnia D (po momencie prognozy P2) — benchmark.",
         "",
@@ -101,6 +102,12 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_bt = sub.add_parser("backtest", help="walidacja krocząca i porównanie z PSE")
     p_bt.add_argument("--no-save", action="store_true", help="bez zapisu prognoz do bazy")
+    p_bt.add_argument(
+        "--retrain",
+        choices=list(backtest.RETRAIN),
+        default=backtest.DEFAULT_RETRAIN,
+        help="douczanie: daily (jak prognoza operacyjna, ok. 5–10 min) albo monthly (P2.5)",
+    )
     p_cmp = sub.add_parser("compare", help="porównanie wariantów (poprawki 1 i 2)")
     p_cmp.add_argument(
         "--experiment",
@@ -166,7 +173,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     db.init_schema(engine)
     actual, weather, pse = backtest.load_inputs(engine)
-    res = backtest.run_backtest(actual, weather, pse)
+    res = backtest.run_backtest(actual, weather, pse, retrain=args.retrain)
     fc = res.forecasts
     log.info(
         "Prognozy: %d godzin, doby %s – %s",
