@@ -88,6 +88,14 @@ def monthly_blocks(first: date, last: date) -> list[tuple[date, date]]:
     return blocks
 
 
+def daily_blocks(first: date, last: date) -> list[tuple[date, date]]:
+    """Blok na każdą dobę docelową — douczanie codzienne, jak w prognozie operacyjnej."""
+    return [(d, d) for d in pd.date_range(first, last, freq="D").date]
+
+
+RETRAIN = {"monthly": monthly_blocks, "daily": daily_blocks}
+
+
 def train_lgbm(train: pd.DataFrame, feats: list[str] | None = None) -> lgb.LGBMRegressor:
     feats = feats or features.FEATURES
     train = train.dropna(subset=["y"])
@@ -113,9 +121,12 @@ def run_backtest(
     last_test: date | None = None,
     feats: list[str] | None = None,
     data: pd.DataFrame | None = None,
+    retrain: str = "monthly",
 ) -> BacktestResult:
     """Walidacja krocząca. `feats` — lista cech LightGBM (domyślnie `features.FEATURES`);
-    `data` — gotowy zbiór z `features.build_dataset` (np. wspólny dla kilku wersji cech)."""
+    `data` — gotowy zbiór z `features.build_dataset` (np. wspólny dla kilku wersji cech);
+    `retrain` — `monthly` (P2.5) albo `daily` (dla doby T trening na dobach ≤ T−2, jak w
+    prognozie operacyjnej)."""
     feats = feats or features.FEATURES
     last_test = last_test or last_complete_day(actual)
     if data is None:
@@ -127,7 +138,7 @@ def run_backtest(
     test["lightgbm"] = np.nan
 
     info = []
-    for start, end in monthly_blocks(first_test, last_test):
+    for start, end in RETRAIN[retrain](first_test, last_test):
         cutoff = start - timedelta(days=2)  # doby docelowe ≤ D0 − 1, D0 = start − 1
         train = data[data["target_date"] <= cutoff]
         model = train_lgbm(train, feats)
