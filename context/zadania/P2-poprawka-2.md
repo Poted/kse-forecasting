@@ -1,6 +1,6 @@
 # Zadanie P2 · Poprawka 2 · Korekta z ostatnich błędów, historia z douczaniem codziennym
 
-Status: w toku
+Status: zrobione w zakresie 1–4 (01.01.2027; korekta nieprzyjęta, douczanie codzienne domyślne); punkt 5 (zapis historii w bazie, aktualizacja tabel `docs/P2/`) — po akceptacji użytkownika
 Akceptacja planu: tak (decyzja użytkownika 01.01.2027)
 Materiały: `docs/etapy/P2-poprawka-1.md`, `docs/etapy/P2-poprawka-bias-listopad.md`, `p2/backtest.py`, `p2/forecast.py`; inż: `inz/dataset.py`, `inz/c2.py` (gałąź `main`)
 

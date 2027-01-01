@@ -3,9 +3,23 @@
 Raporty z wykonania zadań. Najnowszy wpis na górze.
 
 ## Decyzje potrzebne
-- (brak)
+- **Zamrożenie P2 (`p2-v1.1`) i przebudowa inż** (`docs/etapy/P2-poprawka-2.md`): czy zapisać w bazie Neon historię prognoz P2 z douczaniem codziennym (zastąpi serię miesięczną jako najnowszy przebieg; zakładka „Jakość prognoz” pokaże MAE ok. 723 zamiast 785 MW), przebudować `inz_dataset`, powtórzyć I2–I4 i zaktualizować tabele w `docs/P2/`? Potem tag `p2-v1.1` (zakłada użytkownik).
+- **Cecha inż `p2_err7`** (średni błąd P2 z dób T−8…T−2): wynik niespójny (AP celu 2: +0,007 w schemacie stałym, −0,008 w kroczącym). Rekomendacja: nie dodawać. Potwierdzić.
 
 ---
+
+## 2027-01-01 · Poprawka P2 (2): douczanie codzienne przyjęte, korekta z ostatnich błędów nieprzyjęta
+**Decyzja użytkownika (01.01.2027, `00_fundament.md` sekcja 5):** P2 jako fundament inż — próba korekty z warunkiem ustalonym przed wynikami, historia liczona jak prognoza operacyjna, zamrożenie, jednorazowa przebudowa inż.
+
+**Zrobione:** `run_backtest(retrain="daily")` (domyślne w `kse-p2 backtest` i `kse-init`), `p2/correction.py`, `kse-p2 compare --experiment korekta`, workflow „Walidacja P2” z wyborem eksperymentu; na `main`: `kse-inz p2-variants` i workflow „Walidacja inż: warianty P2” (modele inż na różnych seriach P2, bez zapisu). Dokumentacja: `docs/etapy/P2-poprawka-2.md`, akapit w `docs/P2/04_wyniki.md`.
+
+**Wyniki (19 801 godzin, dane z Neon):**
+- Douczanie codzienne: MAE 784 → 723 MW (2024: 1 062 → 899). Odtwarza prognozy operacyjne co do MW.
+- Korekta z błędów dób T−8…T−2: bias +62 → 0, ale MAE 723 → 789 MW; w 15.11–31.12 lepsza tylko w 1 z 3 lat. **Nieprzyjęta**, prognoza operacyjna bez zmian.
+- Inż (LightGBM, test 2026): AP celu 2 dla serii miesięcznej / codziennej / z korektą / z cechą błędu: 0,723 / 0,711 / 0,719 / 0,718 — różnice małe i bez stałego kierunku; rozrzut między ziarnami niemierzony.
+- `pytest`: 77 passed (`p2`); `ruff` bez błędów.
+
+**Nie zrobione (czeka na akceptację):** zapis historii z douczaniem codziennym w bazie Neon, przebudowa `inz_dataset`, powtórzenie I2–I4, przeliczenie tabel 4.4 w `docs/P2/04_wyniki.md` i `docs/fig/p2_5_*`, zrzuty dashboardu, tag `p2-v1.1`.
 
 ## 2026-12-28 · Poprawka P2 (1): eksperyment z cechami LightGBM — nieprzyjęta, model bez zmian
 **Decyzja użytkownika (28.12, `00_fundament.md` sekcja 5):** zmiana cech jako eksperyment z warunkiem przyjęcia ustalonym przed wynikami.
